@@ -1,12 +1,10 @@
 node_modules
+build
 
-#Secrets values for DoorBird
+# Secretos (DoorBird, tokens, Firebase). Usa los .env.example como plantilla.
 .env
+.env.local
 
-#File env.production
-.env.production
-
-#Secrets values from BBDD
-.firebaseConfig.js
-
-
+# Sistema
+.DS_Store
+Thumbs.db
