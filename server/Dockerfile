@@ -1,21 +1,15 @@
-# Usamos una imagen de Node.js ligera
-FROM node:18-alpine
-
+FROM node:20-alpine
+ENV NODE_ENV=production
 WORKDIR /app
 
-# Copiamos los archivos de dependencias
-COPY package.json ./
-COPY package-lock.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 
-# Instalamos solo las dependencias de producción
-RUN npm install --production
+COPY index.js ./
+COPY src ./src
+COPY scripts ./scripts
 
-# Copiamos el resto del código del backend
-COPY . .
-
-# Exponemos el puerto en el que corre nuestra API
-# Asegúrate de que tu .env en producción use este puerto o cámbialo aquí
+USER node
 EXPOSE 5001
-
-# El comando para iniciar el servidor
-CMD [ "node", "index.js" ]
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:5001/api/health >/dev/null || exit 1
+CMD ["node", "index.js"]

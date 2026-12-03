@@ -1,72 +1,30 @@
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-const API_SERVER_URL = `${API_BASE_URL}/api`;
+import { apiUrl, authHeaders } from "../../../config/api";
 
-/**
- * ============================ FUNCIONES DE LA API ================================
- *
- * Devuelve la URL para obtener la imagen en vivo del DoorBird 📹🚀
- *
- * NOTA: Esta función sigue apuntando directamente al DoorBird por eficiencia.
- * La seguridad de las credenciales se mantiene porque solo se exponen en la red local.
- */
+/** URL del vídeo en directo (el servidor reparte una sola conexión al DoorBird). */
+export const getLiveImageURL = () => apiUrl("/video", { withToken: true });
 
-export const getLiveImageURL = () => {
-    // ✅ SOLUCIÓN DEFINITIVA: Apuntamos a nuestro propio servidor, que actúa como proxy.
-    // Esto soluciona el error 401 y es mucho más seguro.
-    return `${API_BASE_URL}/api/video`;
-};
+/** URL de una foto fija de la cámara. */
+export const getSnapshotURL = () => apiUrl("/snapshot", { withToken: true });
 
-/**
- * Envía la petición a NUESTRO SERVIDOR para activar el relé y abrir la puerta 🚪
- */
-
-export const openDoor = async (releayNumber) => {
+async function post(path) {
+    let response;
     try {
-        const response = await fetch(`${API_SERVER_URL}/open-door/${releayNumber}`, {
+        response = await fetch(apiUrl(path), {
             method: "POST",
+            headers: authHeaders(),
         });
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(
-                errorData.message ||
-                    `Error al abrir la puerta: ${response.statusText}`
-            );
-        }
-        const result = await response.json();
-
-        return result.success;
     } catch (error) {
-        console.error(
-            "Fallo al contactar el servidor para abrir la puerta:",
-            error
-        );
-        throw error;
+        throw new Error("No hay conexión con el servidor.");
     }
-};
-
-/**
- * Envía la petición a NUESTRO SERVIDOR para encender la luz.
- */
-export const turnLightOn = async () => {
-    try {
-        const response = await fetch(`${API_SERVER_URL}/light-on`, {
-            method: "POST",
-        });
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(
-                errorData.message ||
-                    `Error al encender la luz: ${response.statusText}`
-            );
-        }
-        const result = await response.json();
-
-        return result.success;
-    } catch (error) {
-        console.error(
-            "Fallo al contactar el servidor para encender la luz:",
-            error
-        );
-        throw error;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+        throw new Error(data.message || `Error ${response.status}`);
     }
-};
+    return true;
+}
+
+/** Abre la puerta asociada al relé (1 = exterior, 2 = interior). */
+export const openDoor = (relay) => post(`/open-door/${relay}`);
+
+/** Enciende la luz infrarroja del videoportero. */
+export const turnLightOn = () => post("/light-on");
