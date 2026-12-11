@@ -8,12 +8,10 @@ import { ReactComponent as IconTrabajador } from "./../icons/iconTrabajador.svg"
 import setDataBBDDComercial from "../db/setDataBBDDComercial";
 import { useNavigate } from "react-router-dom";
 import { getDataBBDDPersonalImasd } from "../db/getDataBBDDPersonalImasd";
-import stringSimilarity from "string-similarity";
+import { buscarPersona } from "../utils/buscarPersona";
 
 const Comerciales = () => {
     const navigate = useNavigate();
-
-//    const REGEX_NAMES = /^[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+(?:\s[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+)*$/;
 
     const getInitialState = () => ({
         nombre: "",
@@ -24,6 +22,25 @@ const Comerciales = () => {
     const [values, setValues] = useState(getInitialState());
     const [showPopup, setShowPopup] = useState(false);
     const [submittedData, setSubmittedData] = useState(null);
+    // Si el nombre escrito encaja con varias personas, se pregunta cuál.
+    const [candidatas, setCandidatas] = useState([]);
+
+    const registrar = async (persona) => {
+        try {
+            const visita = {
+                ...values,
+                // Guardamos a quién se ha identificado, no solo lo que se escribió.
+                personaImasdData: { id: persona.id, nombre: persona.nombre },
+            };
+            await setDataBBDDComercial(visita);
+            setCandidatas([]);
+            setSubmittedData({ ...values, personaImasdData: persona });
+            setShowPopup(true);
+        } catch (error) {
+            console.error("Error en el proceso de registro:", error);
+            alert("Ha ocurrido un error inesperado. Por favor, inténtalo de nuevo.");
+        }
+    };
 
     const handleSubmit = async (evt) => {
         evt.preventDefault();
@@ -33,12 +50,6 @@ const Comerciales = () => {
             return;
         }
 
-        /**
-         * REVISAR PARTE DE LA VALIDACIÓN DE LOS NOMBRES DEL PERSONAL DE IMASD.
-         * 
-         * 🗒️ Utilizar expresión regular.
-         */
-
         try {
             const personalImasdBBDD = await getDataBBDDPersonalImasd();
             if (!personalImasdBBDD || personalImasdBBDD.length === 0) {
@@ -46,31 +57,18 @@ const Comerciales = () => {
                 return;
             }
 
-            const nombresEnLista = personalImasdBBDD.map((p) =>
-                p && p.nombre ? p.nombre : ""
-            );
-            const matches = stringSimilarity.findBestMatch(
-                values.personaImasd.toLowerCase(),
-                nombresEnLista
-            );
-            const personaImasdEncontrada =
-                personalImasdBBDD[matches.bestMatchIndex];
+            const resultado = buscarPersona(values.personaImasd, personalImasdBBDD);
 
-            if (!personaImasdEncontrada || matches.bestMatch.rating < 0.2) {
+            if (resultado.estado === "encontrada") {
+                await registrar(resultado.persona);
+            } else if (resultado.estado === "varias") {
+                setCandidatas(resultado.candidatas);
+            } else {
+                setCandidatas([]);
                 alert(
                     "No se ha encontrado a la persona especificada. Por favor, revisa el nombre."
                 );
-                return;
             }
-
-            const dataParaPopup = {
-                ...values,
-                personaImasdData: personaImasdEncontrada,            
-            };
-
-            await setDataBBDDComercial(values);
-            setSubmittedData(dataParaPopup);
-            setShowPopup(true);
         } catch (error) {
             console.error("Error en el proceso de registro:", error);
             alert(
@@ -81,7 +79,8 @@ const Comerciales = () => {
 
     const handleChange = (evt) => {
         const { name, value } = evt.target;
-        setValues({ ...values, [name]: value});
+        setValues({ ...values, [name]: value });
+        if (name === "personaImasd") setCandidatas([]);
     };
 
     const handleClosePopup = () => {
@@ -136,6 +135,22 @@ const Comerciales = () => {
                     value={values.personaImasd}
                     onChange={handleChange}
                 />
+
+                {candidatas.length > 0 && (
+                    <div className="candidatas-imasd" role="group" aria-label="¿A quién buscas?">
+                        <p>¿A QUIÉN BUSCAS?</p>
+                        {candidatas.map((persona) => (
+                            <button
+                                key={persona.id}
+                                type="button"
+                                className="candidata-imasd"
+                                onClick={() => registrar(persona)}
+                            >
+                                {persona.nombre}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 <button type="submit" className="button-registro">
                     <IconRegistrar className="iconsForm" />
