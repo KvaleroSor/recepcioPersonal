@@ -6,15 +6,29 @@ export const getLiveImageURL = () => apiUrl("/video", { withToken: true });
 /** URL de una foto fija de la cámara. */
 export const getSnapshotURL = () => apiUrl("/snapshot", { withToken: true });
 
+// Si el servidor no contesta en este tiempo, se avisa en lugar de quedarse
+// "ABRIENDO…" indefinidamente.
+const REQUEST_TIMEOUT_MS = 12000;
+
 async function post(path) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response;
     try {
         response = await fetch(apiUrl(path), {
             method: "POST",
             headers: authHeaders(),
+            signal: controller.signal,
+            cache: "no-store",
         });
     } catch (error) {
-        throw new Error("No hay conexión con el servidor.");
+        throw new Error(
+            error.name === "AbortError"
+                ? "El servidor no responde. Inténtalo de nuevo."
+                : "No hay conexión con el servidor."
+        );
+    } finally {
+        clearTimeout(timer);
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) {

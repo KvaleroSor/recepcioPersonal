@@ -52,9 +52,9 @@ export function authHeaders() {
     return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export function websocketUrl() {
+export function websocketUrl(path = "/ws") {
     // http -> ws, https -> wss
     const base = (API_BASE_URL || window.location.origin).replace(/^http/, "ws");
     const token = getDeviceToken();
-    return `${base}/api/ws${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+    return `${base}/api${path}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 }

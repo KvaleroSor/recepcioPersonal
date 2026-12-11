@@ -79,6 +79,7 @@ app.post("/api/open-door/:relay", requireDevice, async (req, res) => {
             .json({ success: false, message: "Espera un momento antes de volver a abrir." });
     }
     lastOpen.set(relay, now);
+    console.log(`[puerta] Abriendo relé ${relay} (pedido desde ${req.ip})`);
 
     try {
         await doorbird.openDoor(relay);
@@ -87,7 +88,8 @@ app.post("/api/open-door/:relay", requireDevice, async (req, res) => {
         res.json({ success: true, message: "Puerta abierta." });
     } catch (err) {
         lastOpen.delete(relay);
-        console.error(`[puerta] Error al abrir relé ${relay}:`, err.message);
+        const code = err.response ? `HTTP ${err.response.status}` : err.code || err.message;
+        console.error(`[puerta] Error al abrir relé ${relay}: ${code}`);
         res.status(502).json({ success: false, message: "El videoportero no responde." });
     }
 });
@@ -164,7 +166,17 @@ app.use("/api", (req, res) => res.status(404).json({ success: false, message: "R
 // Arranque
 // ---------------------------------------------------------------------------
 const server = http.createServer(app);
-realtime.attach(server, () => ({ doorbird: { ...status } }));
+realtime.attach(
+    server,
+    () => ({
+        doorbird: { ...status },
+        ui: { interiorBlinkSeconds: config.interiorBlinkSeconds },
+    }),
+    {
+        // Vídeo en directo por WebSocket (en modo simulación no hay vídeo).
+        "/api/video/ws": (ws) => (config.mock ? ws.close(1013, "mock") : videoHub.attachSocket(ws)),
+    }
+);
 
 server.listen(config.port, () => {
     console.log(`🚀 Servidor en el puerto ${config.port}${config.mock ? " · MODO SIMULACIÓN" : ""}`);

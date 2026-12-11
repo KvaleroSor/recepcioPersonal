@@ -12,6 +12,12 @@
  *  - Se guarda el último fotograma para que un cliente nuevo vea imagen
  *    al instante y para servir /api/snapshot sin abrir otra conexión.
  *  - Si no queda ningún cliente, se cierra la conexión tras unos segundos.
+ *
+ * Los clientes pueden recibir el vídeo de dos formas:
+ *  - WebSocket /api/video/ws (lo que usa la app): cada fotograma es un mensaje
+ *    binario. No ocupa una de las 6 conexiones HTTP que el navegador permite
+ *    por servidor, así que no bloquea los botones aunque haya varias ventanas.
+ *  - HTTP /api/video (MJPEG clásico), por compatibilidad.
  */
 const doorbird = require("./doorbird");
 
@@ -19,10 +25,14 @@ const BOUNDARY = "recepcionframe";
 const IDLE_CLOSE_MS = 10000;
 const RECONNECT_MS = 3000;
 const MAX_BUFFER = 5 * 1024 * 1024;
+// Si un cliente lento (tablet con mala WiFi) acumula más que esto, se le
+// saltan fotogramas en vez de llenarle la cola.
+const MAX_WS_BACKLOG = 512 * 1024;
 
 const SOI = Buffer.from([0xff, 0xd8]);
 const EOI = Buffer.from([0xff, 0xd9]);
 
+// Cada cliente es un "receptor" con un método send(fotograma).
 const clients = new Set();
 let upstream = null;
 let connecting = false;
@@ -59,7 +69,7 @@ function onData(chunk) {
         buffer = buffer.subarray(end + 2);
         lastFrame = frame;
         lastFrameAt = Date.now();
-        for (const res of clients) writeFrame(res, frame);
+        for (const viewer of clients) viewer.send(frame);
     }
 }
 
@@ -111,7 +121,44 @@ async function connect() {
     }
 }
 
-/** Middleware Express para GET /api/video */
+function addViewer(viewer) {
+    clients.add(viewer);
+    if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+    }
+    // Imagen inmediata si tenemos un fotograma reciente.
+    if (lastFrame && Date.now() - lastFrameAt < 5000) viewer.send(lastFrame);
+    connect();
+}
+
+function removeViewer(viewer) {
+    clients.delete(viewer);
+    if (clients.size === 0 && !idleTimer) {
+        idleTimer = setTimeout(() => {
+            idleTimer = null;
+            if (clients.size === 0) {
+                console.log("[vídeo] Sin espectadores, cerrando conexión");
+                closeUpstream();
+            }
+        }, IDLE_CLOSE_MS);
+    }
+}
+
+/** Vídeo por WebSocket (/api/video/ws): un mensaje binario por fotograma. */
+function attachSocket(ws) {
+    const viewer = {
+        send(frame) {
+            if (ws.readyState !== ws.OPEN || ws.bufferedAmount > MAX_WS_BACKLOG) return;
+            ws.send(frame, { binary: true });
+        },
+    };
+    addViewer(viewer);
+    ws.on("close", () => removeViewer(viewer));
+    ws.on("error", () => removeViewer(viewer));
+}
+
+/** Middleware Express para GET /api/video (MJPEG por HTTP) */
 function handleVideo(req, res) {
     res.writeHead(200, {
         "Content-Type": `multipart/x-mixed-replace; boundary=${BOUNDARY}`,
@@ -120,28 +167,9 @@ function handleVideo(req, res) {
         Connection: "close",
         "X-Accel-Buffering": "no",
     });
-
-    clients.add(res);
-    if (idleTimer) {
-        clearTimeout(idleTimer);
-        idleTimer = null;
-    }
-    // Imagen inmediata si tenemos un fotograma reciente.
-    if (lastFrame && Date.now() - lastFrameAt < 5000) writeFrame(res, lastFrame);
-    connect();
-
-    req.on("close", () => {
-        clients.delete(res);
-        if (clients.size === 0 && !idleTimer) {
-            idleTimer = setTimeout(() => {
-                idleTimer = null;
-                if (clients.size === 0) {
-                    console.log("[vídeo] Sin espectadores, cerrando conexión");
-                    closeUpstream();
-                }
-            }, IDLE_CLOSE_MS);
-        }
-    });
+    const viewer = { send: (frame) => writeFrame(res, frame) };
+    addViewer(viewer);
+    req.on("close", () => removeViewer(viewer));
 }
 
 /** Último fotograma (si es reciente) o imagen nueva pedida a image.cgi. */
@@ -154,4 +182,4 @@ async function getSnapshot() {
 
 const viewers = () => clients.size;
 
-module.exports = { handleVideo, getSnapshot, viewers };
+module.exports = { handleVideo, attachSocket, getSnapshot, viewers };
