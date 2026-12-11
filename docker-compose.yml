@@ -3,14 +3,41 @@
 #   docker compose up -d --build
 #
 # Solo se publica un puerto: el de "web" (80 por defecto, o HTTP_PORT del .env raíz).
+# La base de datos no es accesible desde fuera de Docker.
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: recepcion-db
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - recepcion-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Para conectarse desde este PC con pgAdmin/DBeaver, descomenta:
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   api:
     build: ./server
     container_name: recepcion-api
     restart: unless-stopped
     env_file:
       - ./server/.env
+    # Sin depends_on de "db" a propósito: si la base de datos falla, la API
+    # (puertas, timbre, vídeo) arranca igual y se reconecta sola a la BBDD.
     networks:
       - recepcion-net
     logging:
@@ -37,4 +64,9 @@ services:
 
 networks:
   recepcion-net:
+    name: recepcion-net
     driver: bridge
+
+volumes:
+  pgdata:
+    name: recepcion-pgdata

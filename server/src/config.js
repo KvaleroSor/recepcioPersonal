@@ -26,6 +26,15 @@ const config = {
         timeoutMs: 5000,
     },
 
+    // Postgres (contenedor "db"). Se usan las mismas variables que la imagen oficial.
+    db: {
+        host: process.env.DB_HOST || "db",
+        port: Number(process.env.DB_PORT) || 5432,
+        database: process.env.POSTGRES_DB,
+        user: process.env.POSTGRES_USER,
+        password: process.env.POSTGRES_PASSWORD,
+    },
+
     // Escuchar el timbre con monitor.cgi (no hace falta configurar el DoorBird).
     monitor: process.env.DOORBIRD_MONITOR !== "false",
 
