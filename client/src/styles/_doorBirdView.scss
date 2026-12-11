@@ -95,3 +95,13 @@
     color: red;
     margin-top: 1rem;
 }
+// Confirmación visual tras pulsar un botón de puerta (v2)
+.btn.is-success {
+    background-color: #2e7d32;
+    color: #fff;
+}
+
+.btn.is-error {
+    background-color: #c62828;
+    color: #fff;
+}

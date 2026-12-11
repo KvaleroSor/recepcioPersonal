@@ -1,51 +1,40 @@
 import { useState, useCallback } from "react";
-// Importamos las funciones que hablan con nuestro servidor
-import {
-    openDoor,
-    turnLightOn,
-    getLiveImageURL,
-} from "../services/doorBirdApi";
+import { openDoor, turnLightOn } from "../services/doorBirdApi";
 
 /**
- * Hook para manejar las acciones del usuario con el DoorBird (abrir puerta, etc.)
- * y el estado de carga/error asociado.
+ * Acciones sobre el DoorBird (abrir puerta, luz) con su estado de carga,
+ * error y confirmación ("Puerta abierta").
  */
+const FEEDBACK_MS = 4000;
+
 export const useDoorBird = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [success, setSuccess] = useState(null);
 
-    // Obtenemos la URL del vídeo directamente. No necesita estado.
-    const liveImageUrl = getLiveImageURL(); 
-
-    // Una función genérica para manejar cualquier llamada a la API.
-    const handleApiCall = useCallback(async (apiFunction) => {
+    const run = useCallback(async (action, okMessage) => {
         setIsLoading(true);
         setError(null);
+        setSuccess(null);
         try {
-            const success = await apiFunction();
-            setIsLoading(false);
-            return success;
+            await action();
+            setSuccess(okMessage);
+            setTimeout(() => setSuccess(null), FEEDBACK_MS);
+            return true;
         } catch (err) {
-            setError(err.message || "Ocurrió un error desconocido.");
-            setIsLoading(false);
+            setError(err.message || "Ha ocurrido un error.");
+            setTimeout(() => setError(null), FEEDBACK_MS);
             return false;
+        } finally {
+            setIsLoading(false);
         }
     }, []);
-
-    // Creamos funciones específicas para cada acción.
-    const handleOpenDoor = useCallback((releayNumber) => {
-        return handleApiCall(() => openDoor(releayNumber));
-    }, [handleApiCall]);
-
-    const handleTurnLightOn = useCallback(() => {
-        return handleApiCall(turnLightOn);
-    }, [handleApiCall]);
 
     return {
         isLoading,
         error,
-        liveImageURL: liveImageUrl,
-        openDoor: handleOpenDoor,
-        turnLightOn: handleTurnLightOn,
+        success,
+        openDoor: useCallback((relay) => run(() => openDoor(relay), "Puerta abierta"), [run]),
+        turnLightOn: useCallback(() => run(turnLightOn, "Luz encendida"), [run]),
     };
 };
