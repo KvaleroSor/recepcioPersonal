@@ -6,6 +6,8 @@
  *   { type: "motion", at }               -> movimiento delante de la puerta
  *   { type: "door-opened", relay, at }   -> se ha abierto una puerta
  *   { type: "status", doorbird: {...} }  -> estado de conexión del DoorBird
+ *
+ * Aquí también se enrutan otros WebSocket (p. ej. el vídeo, /api/video/ws).
  */
 const { WebSocketServer } = require("ws");
 const { isValidToken, tokenFromRequest } = require("./auth");
@@ -15,20 +17,27 @@ const HEARTBEAT_MS = 30000;
 let wss = null;
 let getStatus = () => ({});
 
-function attach(server, statusProvider) {
+/**
+ * @param extraSockets  Otras rutas WebSocket, p. ej. { "/api/video/ws": (ws) => ... }
+ */
+function attach(server, statusProvider, extraSockets = {}) {
     getStatus = statusProvider;
     wss = new WebSocketServer({ noServer: true });
+    const extra = new WebSocketServer({ noServer: true });
 
     server.on("upgrade", (req, socket, head) => {
         const { pathname } = new URL(req.url, "http://localhost");
-        if (pathname !== "/api/ws" || !isValidToken(tokenFromRequest(req))) {
+        const known = pathname === "/api/ws" || Boolean(extraSockets[pathname]);
+        if (!known || !isValidToken(tokenFromRequest(req))) {
             socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
             socket.destroy();
             return;
         }
-        wss.handleUpgrade(req, socket, head, (ws) => {
-            wss.emit("connection", ws, req);
-        });
+        if (pathname === "/api/ws") {
+            wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+        } else {
+            extra.handleUpgrade(req, socket, head, (ws) => extraSockets[pathname](ws, req));
+        }
     });
 
     wss.on("connection", (ws, req) => {

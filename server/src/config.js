@@ -46,6 +46,10 @@ const config = {
     // (http://SERVIDOR/api/doorbird/event/doorbell?token=...).
     doorbirdEventToken: process.env.DOORBIRD_EVENT_TOKEN || "",
 
+    // Tras abrir la puerta exterior, el botón de la interior parpadea durante
+    // este tiempo (lo que tarda la visita en llegar a la segunda puerta).
+    interiorBlinkSeconds: Number(process.env.INTERIOR_BLINK_SECONDS) || 90,
+
     // Tiempo mínimo entre dos aperturas del mismo relé.
     openDoorCooldownMs: 2000,
     // Tiempo mínimo entre dos avisos del mismo tipo de evento.

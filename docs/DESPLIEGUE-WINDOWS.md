@@ -92,6 +92,13 @@ En `docker compose logs -f api` debe aparecer `[monitor] Escuchando timbre y mov
 
 Alternativa (opcional): si algún día se prefiere que sea el DoorBird quien avise, se puede añadir un HTTP(S) Call a `http://IP_SERVIDOR/api/doorbird/event/doorbell?token=DOORBIRD_EVENT_TOKEN` y poner `DOORBIRD_MONITOR=false` en el `.env`. Si están los dos activos, la app solo avisa una vez.
 
+## 6b. Flujo de los botones de puerta
+
+1. Llaman al timbre → parpadea **ABRIR PUERTA EXTERIOR** (hasta abrirla, o 2 minutos).
+2. Se abre la exterior → parpadea **ABRIR PUERTA INTERIOR** durante `INTERIOR_BLINK_SECONDS` (90 s por defecto), o hasta abrirla. Si es un comercial que espera fuera, deja de parpadear solo.
+
+Para cambiar el tiempo, edita `INTERIOR_BLINK_SECONDS` en `server\.env` y ejecuta `docker compose up -d`. No hace falta recompilar.
+
 ## 7. La tablet
 
 1. Abre **una vez** `http://192.168.0.50/?token=ACCESS_TOKEN`. La app guarda el token y lo quita de la barra de direcciones.
