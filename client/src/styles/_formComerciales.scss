@@ -68,6 +68,25 @@ form {
         justify-content: center;
         align-items: center;
     }
+    // Elegir persona cuando el nombre escrito encaja con varias
+    .candidatas-imasd {
+        display: flex;
+        flex-direction: column;
+        margin-top: 1rem;
+
+        p {
+            color: $prueba_1_text;
+            margin: 0 0 0.25rem;
+        }
+
+        .candidata-imasd {
+            margin-top: 0.5rem;
+            height: auto;
+            min-height: 3rem;
+            padding: 0.5rem 1rem;
+            text-align: left;
+        }
+    }
 }
 
 // Estilos para escritorios
