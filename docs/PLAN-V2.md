@@ -12,12 +12,17 @@ Equipo: DoorBird **D2101V** (firmware 000154, relés 1 y 2). Servidor Windows co
 - Estado del DoorBird (`/api/health` y aviso en pantalla si no responde).
 - Limpieza: copia `recepcionpersonal-backu/`, json-server, UDP, Vercel Analytics y archivos vacíos.
 
-## Fase 2: datos en Neon (Postgres)
+## Fase 2: base de datos propia (Postgres en el Docker del servidor)
 
-- Esquema: personal, comerciales, repartidores, empresas de paquetería, eventos (timbre, movimiento, RFID) y aperturas.
-- Script de migración desde Firestore (`firebase-admin`), con comprobación de totales.
-- Solo el servidor habla con Neon (región UE). Cola local para que nada dependa de internet.
-- Las fotos de los eventos se guardan en el disco del servidor; en la base de datos, solo la referencia.
+Preparación ✅ (rama `v2-db`):
+- Contenedor `db` (Postgres 16) con volumen persistente. No se publica fuera de Docker.
+- Migraciones SQL automáticas al arrancar (`server/db/migrations`).
+- Ya se guarda el historial del timbre, del movimiento y de las aperturas de puerta. Si la base de datos falla, la app sigue funcionando.
+- Script de migración desde Firestore preparado, en modo simulación por defecto (`tools/migracion-firestore`).
+
+Pendiente (cuando se decida):
+- Endpoints de la API para comerciales, paquetería y personal, y cambiar la app para usarlos en lugar de Firebase.
+- Migración definitiva y retirada de Firebase y Vercel.
 
 ## Fase 3: interfaz accesible
 

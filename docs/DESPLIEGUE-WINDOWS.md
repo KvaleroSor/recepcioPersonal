@@ -45,7 +45,9 @@ notepad server\.env
   [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
   ```
 
-Hasta la fase 2 (migración a Neon), la app sigue usando Firebase: deja también tu `client\.env` con las variables `REACT_APP_*` de Firebase.
+- `POSTGRES_PASSWORD`: contraseña de la base de datos. Ponla **antes** del primer arranque: se fija la primera vez y cambiarla después en el `.env` no la cambia en Postgres.
+
+Hasta que se haga la migración, la app sigue usando Firebase: deja también tu `client\.env` con las variables `REACT_APP_*` de Firebase.
 
 ## 5. Arrancar
 
@@ -64,6 +66,23 @@ Para actualizar a una versión nueva:
 git pull
 docker compose up -d --build
 ```
+
+## 5b. Base de datos
+
+El contenedor `recepcion-db` (Postgres) guarda de momento el historial del timbre, del movimiento y de las aperturas de puerta. Los datos de Firebase se pasarán con la migración de `tools/migracion-firestore` cuando se decida.
+
+- Los datos viven en el volumen de Docker `recepcion-pgdata`: sobreviven a reinicios y a `docker compose up --build`. **No uses `docker compose down -v`**, porque borra el volumen.
+- Si la base de datos falla, la app sigue funcionando (puertas, timbre, vídeo) y se reconecta sola.
+- Ver el historial: `http://IP_SERVIDOR/api/historial/eventos` y `/api/historial/aperturas`.
+
+**Copia de seguridad** (recomendable programarla con el Programador de tareas de Windows):
+
+```powershell
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/backup.dump'
+docker compose cp db:/tmp/backup.dump ".\backup-$(Get-Date -Format yyyyMMdd).dump"
+```
+
+Guarda las copias fuera de este PC (por ejemplo, en un servidor de archivos de la empresa).
 
 ## 6. Aviso del timbre
 

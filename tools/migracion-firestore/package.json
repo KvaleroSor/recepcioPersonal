@@ -1,0 +1,14 @@
+{
+    "name": "migracion-firestore",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Migración de Firestore a Postgres (Recepción Personal v2)",
+    "scripts": {
+        "simular": "node migrar.js",
+        "migrar": "node migrar.js --ejecutar"
+    },
+    "dependencies": {
+        "firebase-admin": "^13.4.0",
+        "pg": "^8.16.3"
+    }
+}

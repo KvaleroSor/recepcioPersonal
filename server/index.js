@@ -13,6 +13,7 @@ const doorbird = require("./src/doorbird");
 const videoHub = require("./src/videoHub");
 const realtime = require("./src/realtime");
 const doorbellMonitor = require("./src/doorbellMonitor");
+const db = require("./src/db");
 const { requireDevice, requireDoorbirdToken } = require("./src/auth");
 
 const app = express();
@@ -57,6 +58,7 @@ app.get("/api/health", (req, res) => {
     res.json({
         server: "ok",
         mock: config.mock,
+        database: db.status(),
         doorbird: status,
         realtimeClients: realtime.clientCount(),
         videoViewers: videoHub.viewers(),
@@ -84,10 +86,16 @@ app.post("/api/open-door/:relay", requireDevice, async (req, res) => {
         await doorbird.openDoor(relay);
         console.log(`[puerta] Relé ${relay} activado${config.mock ? " (simulado)" : ""}`);
         realtime.broadcast({ type: "door-opened", relay, at: new Date().toISOString() });
+        db.record("INSERT INTO aperturas_puerta (rele, ok, ip) VALUES ($1, true, $2)", [relay, req.ip]);
         res.json({ success: true, message: "Puerta abierta." });
     } catch (err) {
         lastOpen.delete(relay);
         console.error(`[puerta] Error al abrir relé ${relay}:`, err.message);
+        db.record("INSERT INTO aperturas_puerta (rele, ok, error, ip) VALUES ($1, false, $2, $3)", [
+            relay,
+            err.message,
+            req.ip,
+        ]);
         res.status(502).json({ success: false, message: "El videoportero no responde." });
     }
 });
@@ -140,6 +148,10 @@ function emitDoorbirdEvent(type, source) {
     lastEvent.set(type, now);
     console.log(`[evento] ${type} (${source})`);
     realtime.broadcast({ type, at: new Date(now).toISOString() });
+    db.record("INSERT INTO eventos_doorbird (tipo, origen) VALUES ($1, $2)", [
+        type,
+        source.startsWith("HTTP") ? "http" : source,
+    ]);
 }
 
 function handleDoorbirdEvent(type, req, res) {
@@ -157,6 +169,40 @@ app.get("/api/doorbird/event/:type", requireDoorbirdToken, (req, res) => {
 app.get("/api/doorbellPushed", requireDoorbirdToken, (req, res) =>
     handleDoorbirdEvent("doorbell", req, res)
 );
+
+// ---------------------------------------------------------------------------
+// Historial (Postgres). Aún no lo usa la app; sirve para consultar y para la fase 3.
+//   /api/historial/eventos?tipo=doorbell&limite=50
+//   /api/historial/aperturas?limite=50
+// ---------------------------------------------------------------------------
+const limitFrom = (req) => Math.min(Math.max(parseInt(req.query.limite, 10) || 50, 1), 500);
+
+app.get("/api/historial/eventos", requireDevice, async (req, res) => {
+    const tipo = req.query.tipo;
+    if (tipo && !EVENT_TYPES.has(tipo)) return res.status(400).json({ success: false, message: "Tipo no válido." });
+    try {
+        const { rows } = await db.query(
+            `SELECT id, tipo, origen, fecha FROM eventos_doorbird
+             WHERE ($1::text IS NULL OR tipo = $1) ORDER BY fecha DESC LIMIT $2`,
+            [tipo || null, limitFrom(req)]
+        );
+        res.json({ success: true, data: rows });
+    } catch (err) {
+        res.status(503).json({ success: false, message: err.message });
+    }
+});
+
+app.get("/api/historial/aperturas", requireDevice, async (req, res) => {
+    try {
+        const { rows } = await db.query(
+            "SELECT id, rele, ok, error, fecha FROM aperturas_puerta ORDER BY fecha DESC LIMIT $1",
+            [limitFrom(req)]
+        );
+        res.json({ success: true, data: rows });
+    } catch (err) {
+        res.status(503).json({ success: false, message: err.message });
+    }
+});
 
 app.use("/api", (req, res) => res.status(404).json({ success: false, message: "Ruta no encontrada." }));
 
@@ -177,6 +223,7 @@ server.listen(config.port, () => {
     if (!config.mock && !config.doorbird.ip) {
         console.error("❌ Falta DOORBIRD_IP en el .env");
     }
+    db.init();
     refreshStatus();
     setInterval(refreshStatus, STATUS_INTERVAL_MS);
     if (config.monitor && !config.mock && config.doorbird.ip) {

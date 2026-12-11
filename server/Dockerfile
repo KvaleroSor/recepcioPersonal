@@ -8,6 +8,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY index.js ./
 COPY src ./src
 COPY scripts ./scripts
+COPY db ./db
 
 USER node
 EXPOSE 5001
