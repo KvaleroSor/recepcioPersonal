@@ -12,6 +12,7 @@ const config = require("./src/config");
 const doorbird = require("./src/doorbird");
 const videoHub = require("./src/videoHub");
 const realtime = require("./src/realtime");
+const doorbellMonitor = require("./src/doorbellMonitor");
 const { requireDevice, requireDoorbirdToken } = require("./src/auth");
 
 const app = express();
@@ -118,7 +119,9 @@ app.get("/api/snapshot", requireDevice, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Eventos que envía el DoorBird ("HTTP(S) Calls" en la app de DoorBird)
+// Eventos del DoorBird.
+// Por defecto el servidor los escucha solo (monitor.cgi, ver src/doorbellMonitor.js).
+// Como alternativa, el DoorBird también puede enviarlos con "HTTP(S) Calls":
 //   http://SERVIDOR/api/doorbird/event/doorbell?token=DOORBIRD_EVENT_TOKEN
 //   http://SERVIDOR/api/doorbird/event/motion?token=DOORBIRD_EVENT_TOKEN
 //   http://SERVIDOR/api/doorbird/event/rfid?token=DOORBIRD_EVENT_TOKEN
@@ -126,13 +129,22 @@ app.get("/api/snapshot", requireDevice, async (req, res) => {
 const EVENT_TYPES = new Set(["doorbell", "motion", "rfid"]);
 const lastEvent = new Map();
 
-function handleDoorbirdEvent(type, req, res) {
-    res.status(200).send("ok");
+/**
+ * Un evento del DoorBird (timbre, movimiento, RFID). Puede llegar por la
+ * escucha de monitor.cgi o por un HTTP(S) Call; si llegan los dos a la vez,
+ * solo se avisa una vez.
+ */
+function emitDoorbirdEvent(type, source) {
     const now = Date.now();
     if (now - (lastEvent.get(type) || 0) < config.eventCooldownMs) return;
     lastEvent.set(type, now);
-    console.log(`[evento] ${type} desde ${req.ip}`);
+    console.log(`[evento] ${type} (${source})`);
     realtime.broadcast({ type, at: new Date(now).toISOString() });
+}
+
+function handleDoorbirdEvent(type, req, res) {
+    res.status(200).send("ok");
+    emitDoorbirdEvent(type, `HTTP desde ${req.ip}`);
 }
 
 app.get("/api/doorbird/event/:type", requireDoorbirdToken, (req, res) => {
@@ -167,4 +179,7 @@ server.listen(config.port, () => {
     }
     refreshStatus();
     setInterval(refreshStatus, STATUS_INTERVAL_MS);
+    if (config.monitor && !config.mock && config.doorbird.ip) {
+        doorbellMonitor.start(emitDoorbirdEvent);
+    }
 });

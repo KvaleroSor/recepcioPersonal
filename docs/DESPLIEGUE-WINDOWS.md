@@ -65,16 +65,13 @@ git pull
 docker compose up -d --build
 ```
 
-## 6. Aviso del timbre en el DoorBird
+## 6. Aviso del timbre
 
-En la app DoorBird: *Ajustes → Administración → (contraseña de admin) → HTTP(S) Calls*:
+**No hay que configurar nada en el DoorBird.** El servidor se conecta solo al DoorBird (`monitor.cgi` de su API) y se entera de cada llamada al timbre y de cada movimiento. Las notificaciones push al móvil y las HTTP(S) Calls que ya tengáis siguen funcionando igual.
 
-| Nombre | URL | Se activa con |
-|---|---|---|
-| Recepcion timbre | `http://192.168.0.50/api/doorbird/event/doorbell?token=DOORBIRD_EVENT_TOKEN` | Botón del timbre |
-| Recepcion movimiento (opcional) | `http://192.168.0.50/api/doorbird/event/motion?token=DOORBIRD_EVENT_TOKEN` | Sensor de movimiento |
+En `docker compose logs -f api` debe aparecer `[monitor] Escuchando timbre y movimiento del DoorBird`, y al llamar, `[evento] doorbell (monitor)`.
 
-Sustituye `DOORBIRD_EVENT_TOKEN` por el valor del `.env`. Si ya tenías configurada la URL antigua `/api/doorbellPushed`, sigue funcionando, pero añade `?token=...`.
+Alternativa (opcional): si algún día se prefiere que sea el DoorBird quien avise, se puede añadir un HTTP(S) Call a `http://IP_SERVIDOR/api/doorbird/event/doorbell?token=DOORBIRD_EVENT_TOKEN` y poner `DOORBIRD_MONITOR=false` en el `.env`. Si están los dos activos, la app solo avisa una vez.
 
 ## 7. La tablet
 

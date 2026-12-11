@@ -28,7 +28,7 @@ Tablet ──► http://SERVIDOR (Nginx, contenedor "web")
               ├── /          app React
               ├── /api/*     servidor Node (contenedor "api") ──► DoorBird (API LAN)
               └── /api/ws    avisos en tiempo real (timbre, puertas, estado)
-DoorBird ──► http://SERVIDOR/api/doorbird/event/doorbell?token=...
+Servidor ◄── DoorBird monitor.cgi (escucha del timbre y del movimiento)
 ```
 
 - Plan completo por fases: [`docs/PLAN-V2.md`](docs/PLAN-V2.md)

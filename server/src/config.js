@@ -26,6 +26,9 @@ const config = {
         timeoutMs: 5000,
     },
 
+    // Escuchar el timbre con monitor.cgi (no hace falta configurar el DoorBird).
+    monitor: process.env.DOORBIRD_MONITOR !== "false",
+
     // Token que debe enviar la tablet (cabecera Authorization: Bearer
     // o ?token=). Si está vacío, la API queda abierta (solo para pruebas).
     accessToken: process.env.ACCESS_TOKEN || "",

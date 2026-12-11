@@ -60,4 +60,17 @@ async function openVideoStream() {
     return response.data;
 }
 
-module.exports = { getInfo, openDoor, lightOn, getImage, openVideoStream };
+/**
+ * Flujo de eventos (monitor.cgi): timbre y sensor de movimiento.
+ * El DoorBird admite hasta 8 a la vez.
+ */
+async function openMonitorStream(events) {
+    const response = await http.get("monitor.cgi", {
+        params: { ring: events.join(",") },
+        responseType: "stream",
+        timeout: 0,
+    });
+    return response.data;
+}
+
+module.exports = { getInfo, openDoor, lightOn, getImage, openVideoStream, openMonitorStream };
